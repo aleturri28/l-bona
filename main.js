@@ -97,7 +97,7 @@ function initAnimations() {
     onUpdate: () => renderFrame(state.frame)
   });
 
-  // lamponi: trajectories applied across scroll window [0.6, 1]
+  // lamponi: exit trajectories, revealed after scroll progress ~0.6
   const traj = {
     lamp1: { x: -600, y: -400, rotation: 200,  scale: 1   },
     lamp2: { x:  600, y: -400, rotation: -150, scale: 1   },
@@ -109,41 +109,38 @@ function initAnimations() {
   const lampEls = {};
   Object.keys(traj).forEach(k => lampEls[k] = document.getElementById(k));
 
-  // reveal driven by overall hero scroll progress
-  ScrollTrigger.create({
-    trigger: '#hero',
-    start: 'top top',
-    end: '+=600%',
-    scrub: 1,
-    onUpdate: self => updateLamps(self.progress)
+  // scrubbed timeline over the whole hero (total units = 1)
+  //  0.00 -> 0.60 : nothing (lamponi hidden, centered)
+  //  0.60 -> 0.85 : fly out to target, opacity 0 -> 1
+  //  0.85 -> 1.00 : keep moving out, opacity 1 -> 0
+  const lampTL = gsap.timeline({
+    defaults: { ease: 'none' },
+    scrollTrigger: {
+      trigger: '#hero',
+      start: 'top top',
+      end: '+=600%',
+      scrub: 1
+    }
   });
 
-  function updateLamps(p) {
-    // local progress 0..1 over the window [0.6, 1.0]
-    const START = 0.6;
-    let lp = (p - START) / (1 - START);
-    lp = Math.max(0, Math.min(1, lp));
+  // spacer so the action starts at 60% of the scroll
+  lampTL.to({}, { duration: 0.6 });
 
-    // opacity 0 -> 1 -> 0 across the exit
-    let op;
-    if (lp <= 0) op = 0;
-    else if (lp < 0.4) op = lp / 0.4;       // fade in
-    else if (lp < 0.6) op = 1;              // full
-    else op = Math.max(0, 1 - (lp - 0.6) / 0.4); // fade out while leaving
-
-    Object.keys(traj).forEach(k => {
-      const t = traj[k];
-      gsap.set(lampEls[k], {
-        x: t.x * lp,
-        y: t.y * lp,
-        rotation: t.rotation * lp,
-        scale: lp === 0 ? 0 : t.scale * lp,
-        opacity: op,
-        xPercent: -50,
-        yPercent: -50
-      });
-    });
-  }
+  Object.keys(traj).forEach(k => {
+    const t = traj[k];
+    const el = lampEls[k];
+    // start: centered, invisible, no scale
+    lampTL.fromTo(el,
+      { x: 0, y: 0, rotation: 0, scale: 0, opacity: 0, xPercent: -50, yPercent: -50 },
+      { x: t.x, y: t.y, rotation: t.rotation, scale: t.scale, opacity: 1, duration: 0.25 },
+      0.6
+    );
+    // fade back out while leaving the screen
+    lampTL.to(el,
+      { x: t.x * 1.6, y: t.y * 1.6, rotation: t.rotation * 1.4, opacity: 0, duration: 0.15 },
+      0.85
+    );
+  });
 
   // section fade-ins
   gsap.utils.toArray('.fade-section').forEach(sec => {
